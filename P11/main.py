@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -12,10 +12,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 DATA: list[dict] = [
-    {"kode": "IF25-22014", "nama": "Pengembangan Aplikasi Web", "sks": 3},
-    {"kode": "IF25-22017", "nama": "Pengembangan Aplikasi Mobile", "sks": 3},
-    {"kode": "IF25-21012", "nama": "Basis Data", "sks": 3},
-    {"kode": "IF25-21099", "nama": "Kerja Praktik", "sks": 2},
+    {"id": 1, "kode": "IF25-22014", "nama": "Pengembangan Aplikasi Web", "sks": 3},
+    {"id": 2, "kode": "IF25-22017", "nama": "Pengembangan Aplikasi Mobile", "sks": 3},
+    {"id": 3, "kode": "IF25-21012", "nama": "Basis Data", "sks": 3},
+    {"id": 4, "kode": "IF25-21099", "nama": "Kerja Praktik", "sks": 2},
 ]
 
 
@@ -75,6 +75,14 @@ def ubah(kode: str, m: MatkulIn):
 
     raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
 
+@app.delete("/matkul/{kode}", status_code=204)
+def hapus(kode: str):
+    for i, matkul in enumerate(DATA):
+        if matkul["kode"] == kode:
+            DATA.pop(i)
+            return Response(status_code=204)
+
+    raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
 
 # TODO 1: GET /matkul dengan query sks (opsional) dan batas (bawaan 5 + A)
 # TODO 2: GET /matkul/{kode}, 404 bila tidak ada
