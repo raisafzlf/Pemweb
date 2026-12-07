@@ -1,0 +1,12 @@
+/* TODO 1.1: gaya .kartu: bingkai var(--utama), sudut 8px, padding, jarak bawah 12px, hover */
+.kartu {
+  border: 1px solid var(--utama);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+  transition: transform 0.2s;
+}
+
+.kartu:hover {
+  transform: translateY(-3px);
+}
