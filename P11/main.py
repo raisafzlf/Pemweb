@@ -18,9 +18,53 @@ DATA: list[dict] = [
     {"kode": "IF25-21099", "nama": "Kerja Praktik", "sks": 2},
 ]
 
+
+class MatkulIn(BaseModel):
+    kode: str = Field(pattern=r"^IF\d{2}-\d{5}$")
+    nama: str = Field(min_length=3)
+    sks: int = Field(ge=1, le=6)
+
+
+class MatkulOut(MatkulIn):
+    id: int
+
+
 @app.get("/")
 def beranda():
     return {"pesan": "API KRS berjalan"}
+
+@app.get("/matkul")
+def daftar_matkul(sks: int | None = None, batas: int = 11):
+    hasil = DATA
+
+    if sks is not None:
+        hasil = [m for m in DATA if m["sks"] == sks]
+
+    return hasil[:batas]
+
+@app.get("/matkul/{kode}")
+def detail_matkul(kode: str):
+    for m in DATA:
+        if m["kode"] == kode:
+            return m
+
+    raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
+
+
+@app.get("/halo/{nama}")
+def halo(nama: str):
+    return {"pesan": f"Halo, {nama}!"}
+
+
+@app.post("/matkul", response_model=MatkulOut, status_code=201)
+def tambah(m: MatkulIn):
+    for matkul in DATA:
+        if matkul["kode"] == m.kode:
+            raise HTTPException(status_code=409, detail="Kode mata kuliah sudah ada")
+
+    baru = {"id": len(DATA) + 1, **m.model_dump()}
+    DATA.append(baru)
+    return baru
 
 # TODO 1: GET /matkul dengan query sks (opsional) dan batas (bawaan 5 + A)
 # TODO 2: GET /matkul/{kode}, 404 bila tidak ada
