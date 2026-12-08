@@ -1,3 +1,4 @@
+
 import os
 from logging.config import fileConfig
 
@@ -21,7 +22,7 @@ target_metadata = Base.metadata
 
 
 def include_object(object, name, type_, reflected, compare_to):
-    if type_ == "table" and name != "matkul":
+    if type_ == "table" and name not in {"matkul", "kategori", "item"}:
         return False
     return True
 
