@@ -1,14 +1,24 @@
 
+import os
 from datetime import date
+from typing import Literal
 
+import httpx
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Response, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_db
 from .models import Matkul, Kategori, Item
+
+load_dotenv()
+
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "llama3.2")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 
 app = FastAPI(title="API KRS dan Jurnal Olahraga dengan PostgreSQL")
 
@@ -37,6 +47,14 @@ class ItemIn(BaseModel):
     tanggal: date
     durasi: int = Field(gt=0)
     kalori: int = Field(ge=0)
+
+
+class SaranKategoriIn(BaseModel):
+    judul: str = Field(min_length=3, max_length=150)
+
+
+class SaranKategoriOut(BaseModel):
+    kategori: str
 
 
 @app.get("/")
@@ -123,6 +141,72 @@ def hapus(kode: str, db: Session = Depends(get_db)):
 @app.get("/kategori")
 def daftar_kategori(db: Session = Depends(get_db)):
     return db.scalars(select(Kategori).order_by(Kategori.id)).all()
+
+
+@app.post("/saran-kategori", response_model=SaranKategoriOut)
+async def saran_kategori(data: SaranKategoriIn, db: Session = Depends(get_db)):
+    daftar = db.scalars(select(Kategori).order_by(Kategori.id)).all()
+    nama_kategori = [kategori.nama for kategori in daftar]
+
+    if not nama_kategori:
+        raise HTTPException(status_code=404, detail="Kategori belum tersedia")
+
+    headers = {}
+
+    if LLM_API_KEY:
+        headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+
+    sistem = (
+        "Kamu adalah asisten untuk aplikasi jurnal olahraga. "
+        "Tentukan satu kategori yang paling sesuai dengan judul aktivitas. "
+        f"Pilih hanya dari daftar kategori berikut: {nama_kategori}. "
+        "Balas hanya dalam JSON dengan format "
+        '{"kategori": "nama kategori"}.'
+    )
+
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                f"{LLM_BASE_URL.rstrip('/')}/chat/completions",
+                headers=headers,
+                json={
+                    "model": LLM_MODEL,
+                    "messages": [
+                        {"role": "system", "content": sistem},
+                        {"role": "user", "content": data.judul}
+                    ],
+                    "temperature": 0.2
+                }
+            )
+            response.raise_for_status()
+            hasil = response.json()["choices"][0]["message"]["content"]
+
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=503,
+            detail="Layanan AI tidak dapat dihubungi"
+        )
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=502,
+            detail="Respons AI tidak sesuai format"
+        )
+
+    try:
+        saran = SaranKategoriOut.model_validate_json(hasil)
+    except (ValidationError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=502,
+            detail="Hasil AI tidak sesuai format kategori"
+        )
+
+    if saran.kategori not in nama_kategori:
+        raise HTTPException(
+            status_code=502,
+            detail="AI memberikan kategori yang tidak tersedia"
+        )
+
+    return saran
 
 
 @app.get("/olahraga")
